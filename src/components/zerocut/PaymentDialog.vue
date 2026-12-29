@@ -328,6 +328,7 @@ const createNativePaymentOrder = async () => {
     const response = await createWechatPayOrder({
       packageCode: props.packageInfo.packageCode,
       totalAmountCents: props.packageInfo.currentPriceCents,
+      expectedCreditsAmount: Number(props.packageInfo.creditsAmount),
       workspaceId: workspaceStore.currentWorkspaceId,
     });
 
@@ -365,6 +366,7 @@ const createJsapiPaymentOrder = async () => {
     const response = await createWechatPayJsapiOrder({
       packageCode: props.packageInfo.packageCode,
       totalAmountCents: props.packageInfo.currentPriceCents,
+      expectedCreditsAmount: Number(props.packageInfo.creditsAmount),
       workspaceId: workspaceStore.currentWorkspaceId,
     });
 

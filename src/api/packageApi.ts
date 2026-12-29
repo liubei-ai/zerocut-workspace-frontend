@@ -25,6 +25,7 @@ export interface PackageInfo {
 export interface CreatePaymentOrderParams {
   packageCode: string;
   totalAmountCents: number;
+  expectedCreditsAmount?: number;
   workspaceId: string;
 }
 
@@ -48,6 +49,7 @@ export interface JsapiPayParams {
 export interface CreateJsapiPaymentOrderParams {
   packageCode: string;
   totalAmountCents: number;
+  expectedCreditsAmount?: number;
   workspaceId: string;
 }
 

@@ -36,15 +36,30 @@ const rates = ref<Record<RateKey, number>>({
 });
 const validRate = (v: number) =>
   Number.isFinite(v) && v >= 0.1 && v <= 10 && Number.isInteger(v * 10);
+const credits = ref('');
+const yuan = ref('');
+const cents = computed(() => Math.round(Number(yuan.value) * 100));
+const validCredits = computed(
+  () =>
+    /^[0-9]+$/.test(credits.value) &&
+    Number(credits.value) > 0 &&
+    Number(credits.value) <= 2147483647
+);
+const validPrice = computed(
+  () =>
+    /^[0-9]+(?:[.][0-9]{1,2})?$/.test(yuan.value) && cents.value > 0 && cents.value <= 2147483647
+);
 const valid = computed(
   () =>
     draft.value &&
+    validCredits.value &&
+    validPrice.value &&
     tiers.every(t => validRate(rates.value[t.key])) &&
     Number.isInteger(draft.value.sortOrder) &&
     draft.value.sortOrder >= 0 &&
     draft.value.sortOrder <= 2147483647
 );
-const price = (row: Row, pct = 100) =>
+const price = (row: Pick<Row, 'currentPriceCents'>, pct = 100) =>
   '¥' + (Math.max(1, Math.round((row.currentPriceCents * pct) / 100)) / 100).toFixed(2);
 async function load() {
   loading.value = true;
@@ -60,6 +75,8 @@ async function load() {
 function edit(row: Row) {
   message.value = '';
   draft.value = { ...row };
+  credits.value = String(row.creditsAmount);
+  yuan.value = (row.currentPriceCents / 100).toFixed(2);
   for (const t of tiers) rates.value[t.key] = row[t.key] / 10;
 }
 async function save() {
@@ -69,6 +86,8 @@ async function save() {
   message.value = '';
   try {
     const payload = {
+      creditsAmount: Number(credits.value),
+      currentPriceCents: cents.value,
       isActive: row.isActive,
       sortOrder: row.sortOrder,
       ...Object.fromEntries(tiers.map(t => [t.key, Math.round(rates.value[t.key] * 10)])),
@@ -157,12 +176,30 @@ onMounted(load);
       <v-card v-if="draft" class="pa-2">
         <v-card-title>编辑充值套餐</v-card-title>
         <v-card-text>
-          <div class="font-weight-medium">
-            {{ draft.packageCode }} · {{ draft.creditsAmount }} 积分 · {{ price(draft) }}
+          <div class="font-weight-medium">{{ draft.packageName }} · {{ draft.packageCode }}</div>
+          <div class="d-flex ga-4 mt-5">
+            <v-text-field
+              v-model="credits"
+              inputmode="numeric"
+              label="积分"
+              variant="outlined"
+              density="compact"
+              hide-details="auto"
+              :error-messages="validCredits ? [] : ['请输入 1 至 2147483647 的整数']"
+            />
+            <v-text-field
+              v-model="yuan"
+              inputmode="decimal"
+              label="当前售价（元）"
+              variant="outlined"
+              density="compact"
+              hide-details="auto"
+              :error-messages="validPrice ? [] : ['请输入 0.01 至 21474836.47 元，最多两位小数']"
+            />
           </div>
           <p class="text-body-2 text-medium-emphasis mt-2 mb-5">
-            输入 0.1 至 10 折，最多一位小数。10 表示不打折。特惠套餐按特惠价继续打折，最低实付
-            ¥0.01。
+            修改仅对新订单生效。输入 0.1 至 10 折，最多一位小数。10
+            表示不打折。特惠套餐按特惠价继续打折，最低实付 ¥0.01。
           </p>
           <div v-for="t in tiers" :key="t.key" class="d-flex align-center ga-4 mb-4">
             <v-text-field
@@ -179,7 +216,13 @@ onMounted(load);
               :error="!validRate(rates[t.key])"
             />
             <div style="min-width: 132px" class="text-end">
-              {{ validRate(rates[t.key]) ? price(draft, rates[t.key] * 10) : '请输入有效折扣' }}
+              {{
+                !validPrice
+                  ? '—'
+                  : validRate(rates[t.key])
+                    ? price({ currentPriceCents: cents }, Math.round(rates[t.key] * 10))
+                    : '请输入有效折扣'
+              }}
             </div>
           </div>
           <div class="d-flex align-center ga-6">
