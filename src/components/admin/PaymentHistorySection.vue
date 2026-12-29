@@ -29,6 +29,10 @@
           <v-chip :color="getPurposeColor(item.purpose)" variant="tonal" size="small">
             {{ getPurposeLabel(item.purpose) }}
           </v-chip>
+          <div v-if="item.upgrade" class="text-caption">
+            {{ item.upgrade.from }} → {{ item.upgrade.to }} ·
+            {{ item.status === 'success' ? '已补发' : '预计补发' }} {{ item.upgrade.credits }} 积分
+          </div>
         </template>
 
         <!-- Status Column -->
@@ -182,6 +186,9 @@ function getPurposeColor(purpose: OrderPurpose): string {
 function getPurposeLabel(purpose: OrderPurpose): string {
   const labels: Record<OrderPurpose, string> = {
     initial: '首次购买',
+    upgrade: '会员升级',
+    offline_grant: '后台开通',
+    retry: '重试',
     renewal: '续费',
   };
   return labels[purpose] || purpose;

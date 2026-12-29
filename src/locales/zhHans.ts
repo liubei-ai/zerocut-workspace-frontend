@@ -181,6 +181,7 @@ export default {
     // 管理员子菜单
     adminWorkspaceList: '工作区',
     adminMembers: '会员管理',
+    adminRechargePackages: '充值管理',
     adminMembershipPlans: '会员商品',
     adminSystemConfig: '系统配置',
     adminSystemConfigAudit: '配置审计',
@@ -268,6 +269,19 @@ export default {
       noProducts: '暂无商品',
     },
     membership: {
+      upgrade: {
+        action: '补 {price} 升级',
+        title: '确认会员升级',
+        prices: '套餐价格',
+        credits: '本期补发积分',
+        expires: '补发积分有效至 {date}。',
+        term: '会员到期时间不变，仍为 {date}。',
+        annual: '剩余月份每月发放 {credits} 积分。',
+        due: '剩余有效期差价',
+        pay: '确认支付',
+        changed: '升级报价已变化，请刷新后重试',
+        success: '升级成功，本期已补发 {credits} 积分',
+      },
       title: '会员计划',
       subtitle: '选择适合您的订阅计划，解锁更多功能和积分额度',
       loading: '加载中...',

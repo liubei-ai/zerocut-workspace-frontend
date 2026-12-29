@@ -18,6 +18,12 @@ export default [
     permission: Permission.MEMBER_READ,
   },
   {
+    key: 'menu.adminRechargePackages',
+    link: '/admin/recharge-packages',
+    icon: 'mdi-wallet-outline',
+    permission: Permission.MEMBERSHIP_PLAN_READ,
+  },
+  {
     key: 'menu.adminMembershipPlans',
     link: '/admin/membership-plans',
     icon: 'mdi-package-variant',

@@ -69,6 +69,7 @@ export default {
     // 管理者サブメニュー
     adminWorkspaceList: 'ワークスペース一覧',
     adminMembers: 'メンバー管理',
+    adminRechargePackages: 'チャージ管理',
     adminMembershipPlans: '会員商品',
     adminSystemConfig: 'システム設定',
     adminSystemConfigAudit: '設定監査',
@@ -165,6 +166,19 @@ export default {
       },
     },
     membership: {
+      upgrade: {
+        action: '{price} でアップグレード',
+        title: 'アップグレードの確認',
+        prices: 'プラン料金',
+        credits: '今期の追加ポイント',
+        expires: '追加ポイントの有効期限は {date} です。',
+        term: '会員期限は {date} のままです。',
+        annual: '翌月以降は毎月 {credits} ポイントを付与します。',
+        due: '残り期間の差額',
+        pay: '支払う',
+        changed: '再読み込みして差額をご確認ください。',
+        success: 'アップグレード完了。{credits} ポイントを追加しました。',
+      },
       title: '会員プラン',
       subtitle: '最適なプランを選んで、より多くの機能とポイント枠を解放',
       loading: '読み込み中…',

@@ -38,33 +38,45 @@ export const useMembershipStore = defineStore('membership', () => {
     subscription.value ? `zerocut.membership.tiers.${subscription.value.tier}` : null
   );
 
+  let generation = 0;
+  let pending: Promise<void> | undefined;
+  let loadedWorkspace: string | null = null;
   async function initialize() {
-    if (initialized.value) return;
-    if (loading.value) return;
-
-    const workspaceStore = useWorkspaceStore();
+    const workspace = useWorkspaceStore();
+    const id = workspace.currentWorkspaceId;
+    if (id === loadedWorkspace && pending) return pending;
+    if (id === loadedWorkspace && initialized.value) return;
+    const request = ++generation;
+    loadedWorkspace = id;
+    initialized.value = false;
+    subscription.value = null;
+    firstMonthPromoEligible.value = false;
+    walletInfo.value = null;
     loading.value = true;
-    try {
-      const workspaceId = workspaceStore.currentWorkspaceId;
-      if (workspaceId) {
-        const me = await getCurrentSubscription(workspaceId);
-        subscription.value = me.subscription;
-        firstMonthPromoEligible.value = me.firstMonthPromoEligible;
-        if (isMembershipEffectiveStatus(subscription.value?.status)) {
-          walletInfo.value = await getWalletInfo(workspaceId);
-        }
+    pending = (async () => {
+      if (!id) return;
+      const me = await getCurrentSubscription(id);
+      if (request !== generation || id !== workspace.currentWorkspaceId) return;
+      subscription.value = me.subscription;
+      firstMonthPromoEligible.value = me.firstMonthPromoEligible;
+      if (isMembershipEffectiveStatus(me.subscription?.status)) {
+        const info = await getWalletInfo(id);
+        if (request === generation && id === workspace.currentWorkspaceId) walletInfo.value = info;
       }
+      if (request === generation && id === workspace.currentWorkspaceId) initialized.value = true;
+    })();
+    try {
+      await pending;
     } finally {
-      loading.value = false;
-      initialized.value = true;
+      if (request === generation) {
+        loading.value = false;
+        pending = undefined;
+      }
     }
   }
 
   async function refresh() {
     initialized.value = false;
-    subscription.value = null;
-    firstMonthPromoEligible.value = false;
-    walletInfo.value = null;
     await initialize();
   }
 

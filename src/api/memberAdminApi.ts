@@ -12,7 +12,7 @@ export type SubscriptionStatus =
   | 'expired';
 export type PurchaseMode = 'one_time_month' | 'one_time_year' | 'auto_monthly' | 'auto_yearly';
 export type MembershipTier = 'basic' | 'standard' | 'premium';
-export type OrderPurpose = 'initial' | 'renewal';
+export type OrderPurpose = 'initial' | 'renewal' | 'upgrade' | 'offline_grant' | 'retry';
 export type OrderStatus = 'created' | 'processing' | 'success' | 'failed' | 'refunded';
 export type PeriodStatus = 'pending' | 'granted' | 'revoked';
 export type MemberContractStatus = 'none' | 'signing' | 'signed' | 'terminated' | 'paid_not_signed';
@@ -63,6 +63,7 @@ export interface SubscriptionOrderItem {
   amountYuan: string;
   currency: string;
   purpose: OrderPurpose;
+  upgrade?: { from: string; to: string; credits: number };
   status: OrderStatus;
   attemptNo: number;
   scheduledAt: string;

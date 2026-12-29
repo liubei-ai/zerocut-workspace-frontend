@@ -216,3 +216,62 @@ export async function cancelSubscription(params: {
   );
   return response.data;
 }
+
+export interface UpgradeQuote {
+  subscriptionId: number;
+  workspaceId: string;
+  fromCode: string;
+  planCode: string;
+  fromTier: MembershipPlanDto['tier'];
+  tier: MembershipPlanDto['tier'];
+  purchaseMode: 'one_time_month' | 'one_time_year';
+  fromPriceCents: number;
+  targetPriceCents: number;
+  amountCents: number;
+  additionalCredits: number;
+  quotedAt: number;
+  expiresAt: number;
+  termEnd: number;
+  periodEnd: number;
+}
+
+export async function getUpgradeOptions(workspaceId: string) {
+  return (
+    await client.get<UpgradeQuote[]>('/subscriptions/upgrade/options', { params: { workspaceId } })
+  ).data;
+}
+
+export async function createUpgrade<C extends 'native' | 'jsapi'>(q: UpgradeQuote, channel: C) {
+  const {
+    workspaceId,
+    subscriptionId,
+    fromCode,
+    planCode,
+    amountCents,
+    additionalCredits,
+    quotedAt,
+  } = q;
+  type Order = C extends 'jsapi'
+    ? PurchaseOneTimeJsapiResponse
+    : Awaited<ReturnType<typeof purchaseOneTimeSubscription>>;
+  return (
+    await client.post<Order>('/subscriptions/upgrade', {
+      workspaceId,
+      subscriptionId,
+      fromCode,
+      planCode,
+      amountCents,
+      additionalCredits,
+      quotedAt,
+      channel,
+    })
+  ).data;
+}
+export async function getUpgradeStatus(workspaceId: string, orderNo: string) {
+  return (
+    await client.get<{ trade_state: string }>(
+      '/subscriptions/upgrade/orders/' + encodeURIComponent(orderNo),
+      { params: { workspaceId } }
+    )
+  ).data;
+}

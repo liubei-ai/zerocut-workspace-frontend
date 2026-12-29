@@ -184,6 +184,7 @@ export default {
     // Admin submenu
     adminWorkspaceList: 'Workspaces',
     adminMembers: 'Members',
+    adminRechargePackages: 'Recharge management',
     adminMembershipPlans: 'Membership Plans',
     adminSystemConfig: 'System Config',
     adminSystemConfigAudit: 'Config Audit',
@@ -272,6 +273,19 @@ export default {
       noProducts: 'No products available',
     },
     membership: {
+      upgrade: {
+        action: 'Upgrade for {price}',
+        title: 'Confirm upgrade',
+        prices: 'Plan price',
+        credits: 'Extra credits this period',
+        expires: 'Extra credits expire on {date}.',
+        term: 'Your membership still ends on {date}.',
+        annual: 'Each remaining month includes {credits} credits.',
+        due: 'Prorated amount due',
+        pay: 'Pay now',
+        changed: 'Refresh to check your upgrade price.',
+        success: 'Upgraded. Added {credits} credits.',
+      },
       title: 'Membership Plans',
       subtitle: 'Choose a plan to unlock more features and credits',
       loading: 'Loading...',

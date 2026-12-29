@@ -3,7 +3,7 @@
     <v-card>
       <v-card-title class="text-h5 d-flex align-center px-6 pt-6">
         <v-icon class="mr-3" color="primary">mdi-credit-card</v-icon>
-        购买会员
+        {{ upgrade ? '会员升级' : '购买会员' }}
       </v-card-title>
 
       <v-card-text class="px-6 pb-6">
@@ -24,13 +24,19 @@
                 <div class="d-flex justify-space-between align-center mb-2">
                   <span class="text-body-1 font-weight-medium">{{ planTitle }}</span>
                   <v-chip color="primary" variant="tonal" size="small">
-                    {{ membershipPlan?.monthlyCredits }} 积分/月
+                    {{
+                      upgrade
+                        ? '本期补发 ' + upgrade.additionalCredits + ' 积分'
+                        : membershipPlan?.monthlyCredits + ' 积分/月'
+                    }}
                   </v-chip>
                 </div>
                 <div class="d-flex justify-space-between align-center">
                   <span class="text-body-2 text-medium-emphasis">支付金额</span>
                   <span class="text-h6 font-weight-bold text-primary"
-                    >¥{{ membershipPlan?.priceYuan }}</span
+                    >¥{{
+                      upgrade ? (upgrade.amountCents / 100).toFixed(2) : membershipPlan?.priceYuan
+                    }}</span
                   >
                 </div>
               </v-card-text>
@@ -153,7 +159,7 @@
             {{ paymentStatus === 'success' ? '完成' : '关闭' }}
           </v-btn>
           <v-btn
-            v-if="paymentStatus === 'failed' || paymentStatus === 'timeout'"
+            v-if="!upgrade && (paymentStatus === 'failed' || paymentStatus === 'timeout')"
             color="primary"
             variant="outlined"
             @click="handleRetry"
@@ -172,6 +178,9 @@ import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 
 import {
   closeOneTimeOrder,
+  createUpgrade,
+  getUpgradeStatus,
+  type UpgradeQuote,
   JsapiPayParams,
   purchaseOneTimeSubscription,
   purchaseOneTimeSubscriptionJsapi,
@@ -187,6 +196,7 @@ import { invokeWeixinBridgePay, isWeiXin } from '@/utils/wechat';
 interface Props {
   open: boolean;
   membershipPlan: MembershipPlanDto | null;
+  upgrade?: UpgradeQuote | null;
   title?: string;
   loading?: boolean;
 }
@@ -227,7 +237,9 @@ const countdown = ref<number>(0);
 const agreementAccepted = ref<boolean>(true);
 const errorMessage = ref<string>('');
 
-const isMobileDevice = computed(() => typeof navigator !== 'undefined' && isMobile());
+const isMobileDevice = computed(
+  () => typeof navigator !== 'undefined' && isMobile() && (!props.upgrade || isWeiXin())
+);
 
 const isOpen = computed({
   get: () => props.open,
@@ -327,11 +339,22 @@ const generateQRCode = async (codeUrl: string) => {
 const checkPaymentStatus = async () => {
   if (!orderInfo.value) return;
   try {
-    const response = await queryOrderStatus({
-      orderId: orderInfo.value.outTradeNo,
-      orderType: 'out_trade_no',
-    });
+    const pending = orderInfo.value;
+    const response = props.upgrade
+      ? await getUpgradeStatus(props.upgrade.workspaceId, pending.outTradeNo)
+      : await queryOrderStatus({
+          orderId: orderInfo.value.outTradeNo,
+          orderType: 'out_trade_no',
+        });
 
+    if (!props.open || orderInfo.value !== pending || paymentStatus.value === 'success') return;
+    if (response.trade_state === 'REVIEW') {
+      paymentStatus.value = 'failed';
+      errorMessage.value = '已收到付款，会员状态有变化，请联系管理员核对，请勿重复支付。';
+      stopPaymentStatusCheck();
+      stopCountdown();
+      return;
+    }
     if (response.trade_state === 'SUCCESS') {
       paymentStatus.value = 'success';
       stopPaymentStatusCheck();
@@ -368,12 +391,15 @@ const stopPaymentStatusCheck = () => {
 
 const createPaymentOrderNative = async () => {
   try {
-    const response = await purchaseOneTimeSubscription({
-      planCode: props.membershipPlan!.code,
-      totalAmountCents: props.membershipPlan!.priceCents,
-      workspaceId: workspaceStore.currentWorkspaceId!,
-    });
+    const response = props.upgrade
+      ? await createUpgrade(props.upgrade, 'native')
+      : await purchaseOneTimeSubscription({
+          planCode: props.membershipPlan!.code,
+          totalAmountCents: props.membershipPlan!.priceCents,
+          workspaceId: workspaceStore.currentWorkspaceId!,
+        });
 
+    if (!props.open) return;
     orderInfo.value = response;
     paymentStatus.value = 'pending';
 
@@ -396,12 +422,15 @@ const createPaymentOrderNative = async () => {
 
 const createPaymentOrderJsapi = async () => {
   try {
-    const response = await purchaseOneTimeSubscriptionJsapi({
-      planCode: props.membershipPlan!.code,
-      totalAmountCents: props.membershipPlan!.priceCents,
-      workspaceId: workspaceStore.currentWorkspaceId!,
-    });
+    const response = props.upgrade
+      ? await createUpgrade(props.upgrade, 'jsapi')
+      : await purchaseOneTimeSubscriptionJsapi({
+          planCode: props.membershipPlan!.code,
+          totalAmountCents: props.membershipPlan!.priceCents,
+          workspaceId: workspaceStore.currentWorkspaceId!,
+        });
 
+    if (!props.open) return;
     orderInfo.value = response;
     startCountdown(response.expiresAt);
 
@@ -434,6 +463,11 @@ const createPaymentOrderJsapi = async () => {
 
 const createPaymentOrder = async () => {
   if (!props.membershipPlan) return;
+  if (props.upgrade && props.upgrade.workspaceId !== workspaceStore.currentWorkspaceId) {
+    paymentStatus.value = 'failed';
+    errorMessage.value = '工作空间已切换，请重新确认';
+    return;
+  }
 
   if (!workspaceStore.currentWorkspaceId) {
     snackbarStore.showErrorMessage('请先选择工作空间');

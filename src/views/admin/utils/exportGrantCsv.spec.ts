@@ -77,6 +77,7 @@ describe('buildGrantResultCsv', () => {
         '"用户姓名"',
         '"Workspace 名称"',
         '"Workspace ID"',
+        '"开通月数"',
         '"状态"',
         '"订单号"',
         '"发放积分"',

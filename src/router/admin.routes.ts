@@ -39,6 +39,18 @@ const AdminRoutes: RouteRecordRaw[] = [
         },
       },
       {
+        path: 'recharge-packages',
+        name: 'admin-recharge-packages',
+        component: () => import('@/views/admin/RechargeManagementPage.vue'),
+        meta: {
+          title: '充值管理',
+          layout: 'landing',
+          category: 'Admin',
+          requiresAuth: true,
+          permissions: [Permission.MEMBERSHIP_PLAN_READ],
+        },
+      },
+      {
         path: 'membership-plans',
         name: 'admin-membership-plans',
         component: () => import('@/views/admin/MembershipPlanManagementPage.vue'),

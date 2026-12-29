@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
@@ -14,6 +14,7 @@ import PaymentDialog from '@/components/zerocut/PaymentDialog.vue';
 import RechargeSuccessOverlay from '@/components/zerocut/RechargeSuccessOverlay.vue';
 import { useSnackbarStore } from '@/stores/snackbarStore';
 import { useUserStore } from '@/stores/userStore';
+import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { isWeiXin } from '@/utils/wechat';
 
 // 状态管理
@@ -49,16 +50,21 @@ const showSuccess = (message: string) => {
 };
 
 // 获取套餐列表
+const workspaceStore = useWorkspaceStore();
+let requestId = 0;
 const fetchPackages = async () => {
+  const id = ++requestId;
   try {
     loading.value = true;
-    const packageList = await getPackageList();
+    const packageList = await getPackageList(workspaceStore.currentWorkspaceId ?? undefined);
+    if (id !== requestId) return;
     packages.value = packageList.filter(pkg => pkg.isActive);
   } catch (error) {
+    if (id !== requestId) return;
     console.error('获取套餐列表失败:', error);
     snackbarStore.showErrorMessage(t('zerocut.packages.fetch_failed'));
   } finally {
-    loading.value = false;
+    if (id === requestId) loading.value = false;
   }
 };
 
@@ -116,6 +122,14 @@ const handleViewWallet = () => {
   router.push('/wallet');
 };
 
+watch(
+  () => workspaceStore.currentWorkspaceId,
+  () => {
+    handlePaymentCancel();
+    packages.value = [];
+    void fetchPackages();
+  }
+);
 // 组件挂载时获取数据
 onMounted(async () => {
   const hasWechatBindResult = typeof route.query.wechatBind === 'string';

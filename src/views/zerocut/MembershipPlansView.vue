@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
 import {
   getMembershipPlans,
+  getUpgradeOptions,
+  type UpgradeQuote,
   type MembershipPlanDto,
   type PureSigningSessionStatus,
 } from '@/api/membershipApi';
@@ -41,6 +43,62 @@ const membershipStore = useMembershipStore();
 const workspaceStore = useWorkspaceStore();
 const { t, locale } = useI18n();
 const router = useRouter();
+const upgradeOptions = ref<UpgradeQuote[]>([]);
+const upgrade = ref<UpgradeQuote | null>(null);
+const confirming = ref(false);
+const checking = ref(false);
+const money = (cents: number) => '¥' + (cents / 100).toFixed(2);
+const dateText = (time: number) =>
+  new Date(time).toLocaleString(locale.value === 'zhHans' ? 'zh-CN' : locale.value);
+const eligibleOwner = computed(() => {
+  const ws = workspaceStore.currentWorkspace;
+  return (ws?.role ?? ws?.currentUserRole) === 'owner';
+});
+function optionFor(code: string) {
+  return upgradeOptions.value.find(
+    q =>
+      q.planCode === code &&
+      q.workspaceId === workspaceStore.currentWorkspaceId &&
+      q.fromCode === membershipStore.subscription?.planCode &&
+      q.subscriptionId === membershipStore.subscription?.subscriptionId
+  );
+}
+async function confirmUpgrade(plan: MembershipPlanDto, planName: string) {
+  const workspaceId = workspaceStore.currentWorkspaceId;
+  if (!workspaceId || checking.value) return;
+  checking.value = true;
+  try {
+    const options = await getUpgradeOptions(workspaceId);
+    if (workspaceStore.currentWorkspaceId !== workspaceId) return;
+    upgradeOptions.value = options;
+    const quote = optionFor(plan.code);
+    if (!quote) {
+      snackbarStore.showWarningMessage(t('zerocut.membership.upgrade.changed'));
+      return;
+    }
+    upgrade.value = quote;
+    selectedPlanForPayment.value = plan;
+    selectedPlanTitle.value = planName;
+    confirming.value = true;
+  } catch {
+    snackbarStore.showErrorMessage(t('zerocut.membership.upgrade.changed'));
+  } finally {
+    checking.value = false;
+  }
+}
+function startUpgrade() {
+  confirming.value = false;
+  if (
+    !upgrade.value ||
+    upgrade.value.workspaceId !== workspaceStore.currentWorkspaceId ||
+    Date.now() >= upgrade.value.expiresAt - 61000
+  ) {
+    snackbarStore.showWarningMessage(t('zerocut.membership.upgrade.changed'));
+    void fetchMembershipPlans();
+    return;
+  }
+  membershipPaymentOpen.value = true;
+}
 
 type PriceListTier = 'basic' | 'standard' | 'premium';
 
@@ -160,8 +218,6 @@ function getDiscountLabelByUnitPricePer100(plan: MembershipPlanDto): string | un
 }
 
 const priceComparisonRows = computed<TierComparisonRow[]>(() => {
-  locale.value;
-
   const tierPlanMap = rawPlans.value.reduce(
     (acc, plan) => {
       if (!acc[plan.tier]) {
@@ -214,8 +270,6 @@ const priceComparisonRows = computed<TierComparisonRow[]>(() => {
 });
 
 const displayPlans = computed<SubscriptionPlan[]>(() => {
-  locale.value;
-
   const cycleFilterMap: Record<Cycle, string[]> = {
     yearly: ['auto_yearly'],
     monthly: ['auto_monthly'],
@@ -227,6 +281,7 @@ const displayPlans = computed<SubscriptionPlan[]>(() => {
   const filtered = rawPlans.value.filter(p => allowedModes.includes(p.purchaseMode));
 
   return filtered.map(plan => {
+    const quote = optionFor(plan.code);
     const basePrice = formatPrice(plan, rawPlans.value);
     const discountLabel = getDiscountLabelByUnitPricePer100(plan);
 
@@ -249,8 +304,11 @@ const displayPlans = computed<SubscriptionPlan[]>(() => {
         membershipStore.subscription !== null &&
         membershipStore.subscription.planCode === plan.code &&
         membershipStore.isMembershipEffectiveStatus(membershipStore.subscription.status),
-      isDisabled: isPurchaseBlocked.value,
-      disabledReason: purchaseBlockedReason.value ?? undefined,
+      actionLabel: quote
+        ? t('zerocut.membership.upgrade.action', { price: money(quote.amountCents) })
+        : undefined,
+      isDisabled: checking.value || (isPurchaseBlocked.value && !quote),
+      disabledReason: quote ? undefined : (purchaseBlockedReason.value ?? undefined),
     };
   });
 });
@@ -324,6 +382,18 @@ async function fetchMembershipPlans() {
     const [plans] = await Promise.all([getMembershipPlans(), membershipStore.refresh()]);
 
     rawPlans.value = plans ?? [];
+    upgradeOptions.value = [];
+    const ws = workspaceStore.currentWorkspaceId;
+    const sub = membershipStore.subscription;
+    if (
+      ws &&
+      eligibleOwner.value &&
+      sub?.status === 'active' &&
+      ['one_time_month', 'one_time_year'].includes(sub.purchaseMode)
+    ) {
+      const options = await getUpgradeOptions(ws);
+      if (ws === workspaceStore.currentWorkspaceId) upgradeOptions.value = options;
+    }
   } catch (e: unknown) {
     let message: string | null = null;
     if (e instanceof Error) {
@@ -348,6 +418,11 @@ function handleSubscribe(productId: string, planName: string) {
     return;
   }
 
+  if (optionFor(plan.code)) {
+    void confirmUpgrade(plan, planName);
+    return;
+  }
+  upgrade.value = null;
   if (isPurchaseBlocked.value) {
     snackbarStore.showWarningMessage(
       purchaseBlockedReason.value || t('zerocut.membership.actions.purchaseBlocked')
@@ -381,6 +456,16 @@ function handleSubscribe(productId: string, planName: string) {
 
 function handleMembershipPaymentSuccess(orderInfo: OrderInfo) {
   membershipPaymentOpen.value = false;
+  if (upgrade.value) {
+    snackbarStore.showSuccessMessage(
+      t('zerocut.membership.upgrade.success', { credits: upgrade.value.additionalCredits })
+    );
+    upgrade.value = null;
+    upgradeOptions.value = [];
+    selectedPlanForPayment.value = null;
+    void fetchMembershipPlans();
+    return;
+  }
   if (selectedPlanForPayment.value) {
     snackbarStore.showSuccessMessage(
       t('zerocut.membership.messages.selectedPlan', {
@@ -448,6 +533,16 @@ function handleSubscriptionSuccessClose() {
   membershipStore.refresh();
 }
 
+watch(
+  () => workspaceStore.currentWorkspaceId,
+  () => {
+    confirming.value = false;
+    membershipPaymentOpen.value = false;
+    upgrade.value = null;
+    upgradeOptions.value = [];
+    void fetchMembershipPlans();
+  }
+);
 onMounted(fetchMembershipPlans);
 </script>
 
@@ -650,7 +745,56 @@ onMounted(fetchMembershipPlans);
       </div>
     </v-card>
 
+    <v-dialog v-model="confirming" max-width="480">
+      <v-card v-if="upgrade" class="pa-3" rounded="lg">
+        <v-card-title>{{ t('zerocut.membership.upgrade.title') }}</v-card-title>
+        <v-card-text>
+          <div class="text-h6 mb-1">
+            {{ t(TIER_NAME_KEYS[upgrade.fromTier]) }} → {{ t(TIER_NAME_KEYS[upgrade.tier]) }}
+          </div>
+          <div class="text-body-2 text-medium-emphasis">
+            {{ workspaceStore.currentWorkspace?.name }}
+          </div>
+          <v-divider class="my-4" />
+          <div class="d-flex justify-space-between mb-3">
+            <span>{{ t('zerocut.membership.upgrade.prices') }}</span
+            ><span
+              >{{ money(upgrade.fromPriceCents) }} → {{ money(upgrade.targetPriceCents) }}</span
+            >
+          </div>
+          <div class="d-flex justify-space-between mb-3">
+            <span>{{ t('zerocut.membership.upgrade.credits') }}</span
+            ><strong>+{{ upgrade.additionalCredits.toLocaleString() }}</strong>
+          </div>
+          <p class="text-body-2 text-medium-emphasis">
+            {{ t('zerocut.membership.upgrade.expires', { date: dateText(upgrade.periodEnd) }) }}
+          </p>
+          <p class="text-body-2 text-medium-emphasis mt-2">
+            {{ t('zerocut.membership.upgrade.term', { date: dateText(upgrade.termEnd) }) }}
+          </p>
+          <p v-if="upgrade.purchaseMode === 'one_time_year'" class="text-body-2 mt-2">
+            {{
+              t('zerocut.membership.upgrade.annual', {
+                credits: selectedPlanForPayment?.monthlyCredits,
+              })
+            }}
+          </p>
+          <v-divider class="my-4" />
+          <div class="d-flex justify-space-between align-center">
+            <span>{{ t('zerocut.membership.upgrade.due') }}</span
+            ><strong class="text-h5 text-primary">{{ money(upgrade.amountCents) }}</strong>
+          </div>
+        </v-card-text>
+        <v-card-actions
+          ><v-spacer /><v-btn @click="confirming = false">{{ t('common.cancel') }}</v-btn
+          ><v-btn color="primary" variant="flat" @click="startUpgrade">{{
+            t('zerocut.membership.upgrade.pay')
+          }}</v-btn></v-card-actions
+        >
+      </v-card>
+    </v-dialog>
     <MembershipPaymentDialog
+      :upgrade="upgrade"
       v-model:open="membershipPaymentOpen"
       :membership-plan="selectedPlanForPayment"
       :title="selectedPlanTitle"

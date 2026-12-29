@@ -87,8 +87,8 @@ export interface OrderStatusResponse {
  * 获取套餐列表
  * @returns 套餐列表
  */
-export async function getPackageList(): Promise<PackageInfo[]> {
-  const response = await client.get<PackageInfo[]>('/package/list');
+export async function getPackageList(workspaceId?: string): Promise<PackageInfo[]> {
+  const response = await client.get<PackageInfo[]>('/package/list', { params: { workspaceId } });
   return response.data;
 }
 

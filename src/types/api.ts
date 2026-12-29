@@ -310,6 +310,7 @@ export interface WorkspaceOwnerDto {
 }
 
 export interface UserWorkspaceDto {
+  role?: string;
   id: number;
   workspaceId: string;
   name: string;
